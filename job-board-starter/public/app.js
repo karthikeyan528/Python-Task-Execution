@@ -1,35 +1,97 @@
+const list = document.getElementById("jobs");
+const savedList = document.getElementById("saved-jobs");
+const search = document.getElementById("search");
 
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+// Display all jobs matching the search
+async function show(query = "") {
+  const res = await fetch(`/api/jobs?q=${encodeURIComponent(query)}`);
+  const jobs = await res.json();
 
-const currentFile = fileURLToPath(import.meta.url);
-const currentDirectory = path.dirname(currentFile);
+  list.innerHTML = "";
 
-const filePath = path.join(currentDirectory, "../saved-jobs.json");
+  for (const job of jobs) {
+    const li = document.createElement("li");
 
-export function getSavedJobs() {
-  return JSON.parse(fs.readFileSync(filePath, "utf8"));
+    const details = document.createElement("p");
+    details.textContent =
+      `${job.title} at ${job.company}, ${job.location}. Rs ${job.stipend.toLocaleString("en-IN")} a month.`;
+
+    const saveButton = document.createElement("button");
+    saveButton.textContent = "Save";
+    saveButton.addEventListener("click", () => saveJob(job.id));
+
+    li.append(details, saveButton);
+    list.append(li);
+  }
 }
 
-export function saveJob(jobId) {
-  const saved = getSavedJobs();
+// Save a job
+async function saveJob(jobId) {
+  const res = await fetch("/api/saved", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ jobId })
+  });
 
-  // Prevent saving the same job more than once.
-  if (!saved.includes(jobId)) {
-    saved.push(jobId);
-    fs.writeFileSync(filePath, JSON.stringify(saved, null, 2));
+  const result = await res.json();
+
+  if (!res.ok) {
+    alert(result.error || "Could not save job");
+    return;
   }
 
-  return saved;
+  await showSavedJobs();
 }
 
-export function removeJob(jobId) {
-  const saved = getSavedJobs();
+// Display saved jobs
+async function showSavedJobs() {
+  const res = await fetch("/api/saved");
+  const jobs = await res.json();
 
-  const updated = saved.filter((id) => id !== jobId);
+  savedList.innerHTML = "";
 
-  fs.writeFileSync(filePath, JSON.stringify(updated, null, 2));
+  if (jobs.length === 0) {
+    const li = document.createElement("li");
+    li.textContent = "No saved jobs yet.";
+    savedList.append(li);
+    return;
+  }
 
-  return updated;
+  for (const job of jobs) {
+    const li = document.createElement("li");
+
+    const details = document.createElement("p");
+    details.textContent =
+      `${job.title} at ${job.company}, ${job.location}. Rs ${job.stipend.toLocaleString("en-IN")} a month.`;
+
+    const removeButton = document.createElement("button");
+    removeButton.textContent = "Remove";
+    removeButton.addEventListener("click", () => removeSavedJob(job.id));
+
+    li.append(details, removeButton);
+    savedList.append(li);
+  }
 }
+
+// Remove a saved job
+async function removeSavedJob(jobId) {
+  const res = await fetch(`/api/saved/${encodeURIComponent(jobId)}`, {
+    method: "DELETE"
+  });
+
+  if (!res.ok) {
+    alert("Could not remove job");
+    return;
+  }
+
+  await showSavedJobs();
+}
+
+// Search jobs as the user types
+search.addEventListener("input", () => show(search.value));
+
+// Load jobs and saved jobs when the page opens
+show();
+showSavedJobs();
